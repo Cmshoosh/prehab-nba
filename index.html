@@ -1,0 +1,1033 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>PreHab</title>
+<style>
+/* ============================================================
+   DESIGN PLAN
+   Layout: retro trading-card sports-stat dashboard. Cream court-paper
+   ground, ink-black condensed display type for scoreboard-style
+   headers, color-blocked "card" panels bordered like a trading card
+   stock. One search box drives a player dossier; a lower zone covers
+   league-wide era findings and model methodology.
+   Color: --paper (cream ground), --ink (near-black text/rules),
+   --panel (card fill), --line (hairline/border), --accent (court-wood
+   amber used sparingly for the identity), plus the dataviz validated
+   categorical ramp (series-1..5) for injury types and the fixed
+   status ramp (good/warning/critical) for risk tiers.
+   Type: "Anton" display (scoreboard numerals/headlines), "Inter" body/UI,
+   tabular figures for all stat numbers.
+   ============================================================ */
+:root {
+  --paper: #f1ead9;
+  --ink: #1c1917;
+  --ink-soft: #5b5349;
+  --panel: #fffcf5;
+  --line: rgba(28,25,23,0.14);
+  --accent: #c76b2b;
+  --accent-ink: #fffcf5;
+  --navy: #1f2a3c;
+  --navy-ink: #f1ead9;
+
+  --series-1: #257de0; /* joint */
+  --series-2: #f47230; /* muscle */
+  --series-3: #00b894; /* bone */
+  --series-4: #f2a600; /* illness */
+  --series-5: #ee7fac; /* concussion */
+
+  --good: #0aac23;
+  --warning: #c98a00;
+  --critical: #dc3c3d;
+  --good-bg: #e3f7e6;
+  --warning-bg: #fbeed0;
+  --critical-bg: #fbe3e3;
+
+  --grid: #ddd3bd;
+  --axis: #b9ad92;
+  --shadow-sm: 0 1px 2px rgba(28,25,23,0.06);
+  --shadow-md: 0 2px 6px rgba(28,25,23,0.07), 0 10px 24px rgba(28,25,23,0.06);
+  --shadow-lg: 0 4px 10px rgba(28,25,23,0.08), 0 16px 40px rgba(28,25,23,0.10);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #16130f;
+    --ink: #f1ead9;
+    --ink-soft: #b7ab97;
+    --panel: #221d17;
+    --line: rgba(241,234,217,0.14);
+    --accent: #e08a45;
+    --accent-ink: #16130f;
+    --navy: #2a3650;
+    --navy-ink: #f1ead9;
+    --series-1: #338ced;
+    --series-2: #e76624;
+    --series-3: #00a888;
+    --series-4: #d28e05;
+    --series-5: #e24d8b;
+    --good: #0aac23;
+    --warning: #d79a1f;
+    --critical: #eb6263;
+    --good-bg: #16321a;
+    --warning-bg: #3a2c10;
+    --critical-bg: #3a1a1a;
+    --grid: #342c22;
+    --axis: #4b4030;
+    --shadow-sm: 0 1px 2px rgba(0,0,0,0.25);
+    --shadow-md: 0 2px 6px rgba(0,0,0,0.3), 0 10px 24px rgba(0,0,0,0.28);
+    --shadow-lg: 0 4px 10px rgba(0,0,0,0.32), 0 16px 40px rgba(0,0,0,0.36);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #16130f;
+  --ink: #f1ead9;
+  --ink-soft: #b7ab97;
+  --panel: #221d17;
+  --line: rgba(241,234,217,0.14);
+  --accent: #e08a45;
+  --accent-ink: #16130f;
+  --navy: #2a3650;
+  --navy-ink: #f1ead9;
+  --series-1: #338ced;
+  --series-2: #e76624;
+  --series-3: #00a888;
+  --series-4: #d28e05;
+  --series-5: #e24d8b;
+  --good: #0aac23;
+  --warning: #d79a1f;
+  --critical: #eb6263;
+  --good-bg: #16321a;
+  --warning-bg: #3a2c10;
+  --critical-bg: #3a1a1a;
+  --grid: #342c22;
+  --axis: #4b4030;
+  --shadow-sm: 0 1px 2px rgba(0,0,0,0.25);
+  --shadow-md: 0 2px 6px rgba(0,0,0,0.3), 0 10px 24px rgba(0,0,0,0.28);
+  --shadow-lg: 0 4px 10px rgba(0,0,0,0.32), 0 16px 40px rgba(0,0,0,0.36);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body { background: var(--paper); }
+body {
+  font-family: "Inter", system-ui, -apple-system, sans-serif;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+h1, h2, h3, .display { font-family: "Anton", "Arial Narrow", sans-serif; font-weight: 400; letter-spacing: 0.01em; text-wrap: balance; }
+.wrap { max-width: 1040px; margin: 0 auto; }
+
+/* ---------- header ---------- */
+.topbar {
+  margin-top: calc(-1 * env(safe-area-inset-top, 0px));
+  padding-top: calc(env(safe-area-inset-top, 0px) + 28px);
+  padding-bottom: 28px;
+  background: linear-gradient(165deg, color-mix(in srgb, var(--navy) 100%, white 6%), var(--navy) 60%);
+  color: var(--navy-ink);
+  box-shadow: var(--shadow-md);
+  position: relative;
+  z-index: 2;
+}
+.topbar-inner { max-width: 1040px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left,0px)); padding-right: max(16px, env(safe-area-inset-right,0px)); }
+.brand { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; cursor: pointer; }
+.back-link { display: inline-flex; align-items: center; gap: 6px; font-size: 0.82rem; font-family: "Inter"; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; color: var(--ink); opacity: 0.75; background: none; border: none; cursor: pointer; padding: 0; margin: 4px 0 14px; }
+.back-link:hover { opacity: 1; text-decoration: underline; }
+.brand .mark { font-size: 2.1rem; text-transform: uppercase; }
+.brand .mark span { color: var(--accent); }
+.brand .tag { font-size: 0.8rem; color: var(--navy-ink); opacity: 0.72; font-family: "Inter"; letter-spacing: 0.04em; text-transform: uppercase; }
+.sub { margin-top: 10px; max-width: 62ch; opacity: 0.85; font-size: 0.95rem; line-height: 1.5; }
+
+/* ---------- tab nav ---------- */
+.tabbar { display: flex; gap: 6px; margin-top: 22px; flex-wrap: wrap; }
+.tab-btn {
+  font-family: "Inter", sans-serif; font-size: 0.82rem; font-weight: 700; text-transform: uppercase;
+  letter-spacing: 0.04em; padding: 10px 18px; background: rgba(241,234,217,0.08);
+  border: 1px solid rgba(241,234,217,0.16); color: var(--navy-ink); opacity: 0.68;
+  cursor: pointer; border-radius: 10px; transition: opacity 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
+.tab-btn:hover { opacity: 0.92; background: rgba(241,234,217,0.14); }
+.tab-btn.active {
+  opacity: 1; color: var(--accent-ink); border-color: transparent;
+  background: linear-gradient(165deg, color-mix(in srgb, var(--accent) 100%, white 12%), var(--accent));
+  box-shadow: var(--shadow-sm);
+}
+.tab-panel { display: none; }
+.tab-panel.active { display: block; }
+
+/* ---------- full-screen search hero ---------- */
+.hero {
+  min-height: calc(100svh - var(--header-h, 190px));
+  display: flex; flex-direction: column; justify-content: center;
+  padding-block: 40px;
+}
+.hero.compact { min-height: 0; padding-block: 0 0 24px; }
+.hero-inner { max-width: 620px; margin: 0 auto; width: 100%; text-align: center; }
+.hero h1 { font-size: clamp(2rem, 6vw, 3.2rem); text-transform: uppercase; line-height: 0.98; margin: 0 0 14px; }
+.hero h1 span { color: var(--accent); }
+.hero .hero-tag { font-size: 1rem; color: var(--ink-soft); max-width: 50ch; margin: 0 auto 28px; line-height: 1.5; }
+.hero.compact h1 { font-size: 1.4rem; margin-bottom: 4px; }
+.hero.compact .hero-tag { display: none; }
+
+/* ---------- search ---------- */
+.search-zone { margin-top: 20px; position: relative; text-align: left; }
+.search-box {
+  width: 100%; font-size: 1.05rem; padding: 14px 18px;
+  border: 1.5px solid var(--line); border-radius: 14px;
+  background: var(--panel); color: var(--ink);
+  font-family: inherit; box-shadow: var(--shadow-md);
+  transition: box-shadow 0.15s ease, border-color 0.15s ease;
+}
+.search-box:focus { outline: none; border-color: var(--accent); box-shadow: var(--shadow-md), 0 0 0 4px color-mix(in srgb, var(--accent) 22%, transparent); }
+.suggest {
+  position: absolute; top: calc(100% + 6px); left: 0; right: 0;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+  max-height: 260px; overflow-y: auto; z-index: 5;
+  box-shadow: var(--shadow-lg);
+}
+.suggest button {
+  display: flex; width: 100%; justify-content: space-between; align-items: center;
+  padding: 10px 14px; background: none; border: 0; border-bottom: 1px solid var(--line);
+  font: inherit; color: var(--ink); text-align: left; cursor: pointer;
+}
+.suggest button:last-child { border-bottom: 0; }
+.suggest button:hover, .suggest button:focus { background: var(--paper); }
+.suggest .pos { color: var(--ink-soft); font-size: 0.82rem; }
+
+/* ---------- layout sections ---------- */
+section { padding-block: 32px; }
+.section-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 16px; }
+.section-head h2 { font-size: 1.5rem; text-transform: uppercase; }
+.section-head .n { color: var(--ink-soft); font-size: 0.85rem; font-family: "Inter"; }
+hr.rule { border: 0; border-top: 1px solid var(--line); margin: 0 0 20px; }
+
+/* ---------- card ---------- */
+.card {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+  padding: 18px 20px; box-shadow: var(--shadow-sm);
+}
+.card + .card { margin-top: 14px; }
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+@media (max-width: 720px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } }
+
+/* ---------- player dossier ---------- */
+#empty-state { text-align: center; padding: 40px 16px; color: var(--ink-soft); }
+#empty-state .eg { margin-top: 14px; display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.chip {
+  display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 999px;
+  padding: 6px 14px; font-size: 0.85rem; background: var(--panel); color: var(--ink);
+  cursor: pointer; font-family: inherit; box-shadow: var(--shadow-sm);
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+}
+.chip:hover { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); transform: translateY(-1px); }
+.chip.tiny { padding: 4px 11px; font-size: 0.78rem; }
+.chip.tiny.active { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+
+/* ---------- league board ---------- */
+.league-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 16px; }
+.search-box.small { width: 240px; max-width: 100%; padding: 8px 12px; font-size: 0.88rem; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink); font-family: inherit; box-shadow: var(--shadow-sm); }
+.league-tier-filter { display: flex; gap: 6px; }
+.league-active-only { display: inline-flex; align-items: center; gap: 6px; font-size: 0.82rem; color: var(--ink-soft); margin-left: auto; white-space: nowrap; }
+.league-table-wrap { overflow-x: auto; }
+.league-table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+.league-table th {
+  text-align: left; padding: 9px 10px; border-bottom: 1.5px solid var(--ink); white-space: nowrap;
+  cursor: pointer; user-select: none; font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink-soft);
+}
+.league-table th:hover { color: var(--ink); }
+.league-table th.sorted { color: var(--ink); }
+.league-table th.sorted::after { content: ' \2193'; }
+.league-table th.sorted.asc::after { content: ' \2191'; }
+.league-table td { padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.league-table tbody tr { cursor: pointer; }
+.league-table tbody tr:hover { background: var(--grid); }
+.league-table .name-cell { font-weight: 600; }
+.league-table .tier-pill {
+  display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 0.74rem; font-weight: 700;
+  text-transform: uppercase; letter-spacing: 0.02em;
+}
+.league-table .tier-pill.tier-Low { background: var(--good-bg); color: var(--good); }
+.league-table .tier-pill.tier-Moderate { background: var(--warning-bg); color: var(--warning); }
+.league-table .tier-pill.tier-High { background: var(--critical-bg); color: var(--critical); }
+.league-empty { text-align: center; padding: 30px; color: var(--ink-soft); font-size: 0.88rem; }
+
+#dossier { display: none; border-radius: 16px; overflow: hidden; box-shadow: var(--shadow-lg); }
+.dossier-head {
+  display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap;
+  padding: 20px 22px;
+  background: linear-gradient(165deg, color-mix(in srgb, var(--navy) 100%, white 6%), var(--navy) 65%);
+  color: var(--navy-ink);
+}
+.dossier-head h2 { font-size: 1.9rem; text-transform: uppercase; margin: 0; color: var(--navy-ink); }
+.dossier-head .meta { font-size: 0.85rem; opacity: 0.8; font-family: "Inter"; margin-top: 4px; }
+.tier-badge {
+  font-family: "Anton"; letter-spacing: 0.03em; text-transform: uppercase;
+  padding: 8px 16px; border-radius: 10px; font-size: 1.05rem; white-space: nowrap;
+  box-shadow: var(--shadow-sm);
+}
+.tier-Low { background: var(--good-bg); color: var(--good); }
+.tier-Moderate { background: var(--warning-bg); color: var(--warning); }
+.tier-High { background: var(--critical-bg); color: var(--critical); }
+.dossier-body {
+  background: var(--panel); padding: 22px;
+}
+.stat-row { display: flex; gap: 22px; flex-wrap: wrap; margin-bottom: 18px; }
+.stat-tile { min-width: 110px; }
+.stat-tile .v { font-family: "Anton"; font-size: 1.7rem; line-height: 1; }
+.stat-tile .l { font-size: 0.75rem; color: var(--ink-soft); text-transform: uppercase; letter-spacing: 0.04em; margin-top: 3px; }
+
+.subhead { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-soft); margin: 22px 0 10px; font-weight: 600; }
+.subhead:first-child { margin-top: 0; }
+
+.comp-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.comp-chip { font-size: 0.82rem; border: 1px solid var(--line); border-radius: 999px; padding: 4px 11px; background: var(--paper); }
+
+.legend-row { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 10px; font-size: 0.82rem; }
+.legend-item { display: flex; align-items: center; gap: 6px; }
+.legend-swatch { width: 11px; height: 11px; border-radius: 3px; display: inline-block; }
+
+.bar-chart .row { display: grid; grid-template-columns: 90px 1fr 48px; align-items: center; gap: 10px; margin-bottom: 8px; }
+.bar-chart.wide .row { grid-template-columns: 180px 1fr 54px; }
+.bar-chart .row .label { font-size: 0.82rem; }
+.bar-chart .track { background: var(--grid); height: 18px; border-radius: 4px; overflow: hidden; }
+.bar-chart .fill { display: block; height: 100%; border-radius: 4px; }
+.bar-chart .pct { font-size: 0.82rem; text-align: right; }
+
+.history-list { list-style: none; margin: 0; padding: 0; border-left: 2px solid var(--axis); }
+.history-list li { padding: 2px 0 14px 16px; position: relative; }
+.history-list li::before { content: ""; position: absolute; left: -6px; top: 5px; width: 10px; height: 10px; border-radius: 50%; background: var(--series-1); border: 2px solid var(--panel); }
+.history-list .when { font-size: 0.78rem; color: var(--ink-soft); }
+.history-list .what { font-size: 0.92rem; margin-top: 2px; }
+.type-tag { display: inline-block; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.03em; padding: 1px 7px; border-radius: 4px; margin-right: 6px; color: #fff; }
+
+.rec-list { list-style: none; margin: 0; padding: 0; }
+.rec-list li { padding: 10px 0; border-bottom: 1px solid var(--line); display: flex; gap: 10px; font-size: 0.92rem; line-height: 1.45; }
+.rec-list li:last-child { border-bottom: 0; }
+.rec-list li::before { content: "\2192"; color: var(--accent); font-weight: 700; flex-shrink: 0; }
+
+.disclaimer { font-size: 0.78rem; color: var(--ink-soft); border-top: 1px dashed var(--line); padding-top: 12px; margin-top: 18px; line-height: 1.5; }
+
+.schedule-scroll {
+  display: flex; gap: 8px; overflow-x: auto; padding-bottom: 6px; scroll-snap-type: x proximity;
+}
+.game-chip {
+  scroll-snap-align: start; flex: 0 0 auto; min-width: 72px; border: 1.5px solid var(--line);
+  border-radius: 8px; padding: 8px 10px; background: var(--paper); text-align: center;
+}
+.game-chip .gc-date { font-size: 0.72rem; color: var(--ink-soft); white-space: nowrap; }
+.game-chip .gc-opp { font-size: 0.92rem; font-weight: 600; margin-top: 2px; }
+.game-chip .gc-tag { font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.02em; margin-top: 4px; font-weight: 700; }
+.game-chip.sit-b2b { border-color: var(--critical); background: var(--critical-bg); }
+.game-chip.sit-b2b .gc-tag { color: var(--critical); }
+.game-chip.sit-rest { border-color: var(--warning); background: var(--warning-bg); }
+.game-chip.sit-rest .gc-tag { color: var(--warning); }
+
+/* ---------- era chart ---------- */
+.era-chart { width: 100%; height: auto; }
+.era-chart text { font-family: "Inter", sans-serif; fill: var(--ink-soft); }
+.era-chart .axis-line { stroke: var(--axis); stroke-width: 1; }
+.era-chart .grid-line { stroke: var(--grid); stroke-width: 1; }
+.era-chart .seg-label { fill: #fff; font-size: 11px; font-weight: 600; }
+.era-chart .era-label { fill: var(--ink); font-size: 12.5px; font-weight: 600; }
+
+.importance-chart .row { display: grid; grid-template-columns: 130px 1fr 54px; align-items: center; gap: 10px; margin-bottom: 9px; }
+.importance-chart .label { font-size: 0.82rem; }
+.importance-chart .track { background: var(--grid); height: 16px; border-radius: 4px; }
+.importance-chart .fill { display: block; height: 100%; border-radius: 4px; background: var(--series-1); }
+.importance-chart .pct { font-size: 0.82rem; text-align: right; }
+
+.stat-tri { display: grid; grid-template-columns: repeat(3,1fr); gap: 14px; text-align: center; }
+.stat-tri .box { background: var(--paper); border: 1.5px solid var(--line); border-radius: 8px; padding: 14px 8px; }
+.stat-tri .v { font-family: "Anton"; font-size: 1.5rem; }
+.stat-tri .l { font-size: 0.72rem; text-transform: uppercase; color: var(--ink-soft); margin-top: 4px; letter-spacing: 0.03em; }
+@media (max-width: 560px) { .stat-tri { grid-template-columns: 1fr; } }
+
+footer { padding: 26px 0 36px; border-top: 2px solid var(--ink); font-size: 0.82rem; color: var(--ink-soft); line-height: 1.6; }
+footer a { color: var(--ink-soft); }
+
+[hidden] { display: none !important; }
+</style>
+
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700&display=swap">
+
+<div class="topbar">
+  <div class="topbar-inner wrap">
+    <div class="brand" id="brand-home" title="Back to main menu">
+      <span class="mark">PRE<span>HAB</span></span>
+      <span class="tag">NBA Injury Prevention Model</span>
+    </div>
+    <nav class="tabbar" id="tabbar">
+      <button class="tab-btn active" type="button" data-tab="player">Player Lookup</button>
+      <button class="tab-btn" type="button" data-tab="era">Era Trends</button>
+      <button class="tab-btn" type="button" data-tab="league">League Board</button>
+      <button class="tab-btn" type="button" data-tab="method">Methodology</button>
+    </nav>
+  </div>
+</div>
+
+<div class="wrap">
+
+<div class="tab-panel active" id="tab-player">
+<section id="dossier-section">
+  <div class="hero" id="hero">
+    <div class="hero-inner">
+      <h1>PRE<span>HAB</span></h1>
+      <p class="hero-tag">Predicts injury risk from playstyle similarity, era-adjusted workload and age &mdash; validated against 60+ years of recorded NBA injuries, not just a plausible-sounding idea. Search any player from the 2016&ndash;17 season onward.</p>
+      <div class="search-zone">
+        <input id="search" class="search-box" type="text" placeholder="Search a player, e.g. Tyrese Haliburton" autocomplete="off" aria-label="Search for an NBA player">
+        <div id="suggest" class="suggest" hidden></div>
+      </div>
+      <div id="empty-state">
+        <div class="eg" id="example-chips"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="dossier">
+    <button class="back-link" id="back-to-search" type="button">&larr; Back to search</button>
+    <div class="dossier-head">
+      <div>
+        <h2 id="d-name"></h2>
+        <div class="meta" id="d-meta"></div>
+      </div>
+      <div class="tier-badge" id="d-tier"></div>
+    </div>
+    <div class="dossier-body">
+      <div class="stat-row">
+        <div class="stat-tile"><div class="v" id="d-score"></div><div class="l">Risk percentile <span style="font-weight:400;">(out of 100 tracked players)</span></div></div>
+        <div class="stat-tile"><div class="v" id="d-mpg"></div><div class="l" id="d-mpg-label">Min / game</div></div>
+        <div class="stat-tile"><div class="v" id="d-games"></div><div class="l" id="d-games-label">Games / season</div></div>
+        <div class="stat-tile"><div class="v" id="d-seasons"></div><div class="l">Seasons tracked</div></div>
+        <div class="stat-tile"><div class="v" id="d-priorcount"></div><div class="l">Recorded injuries to date</div></div>
+      </div>
+
+      <div class="grid-2">
+        <div>
+          <div class="subhead">Comparable playstyle group (k=15 nearest neighbors)</div>
+          <div class="comp-list" id="d-comps"></div>
+
+          <div class="subhead">Injury type mix across comparable group</div>
+          <div class="bar-chart" id="d-typechart"></div>
+          <div class="legend-row" id="d-typelegend"></div>
+        </div>
+        <div>
+          <div class="subhead">Load-management recommendation</div>
+          <ul class="rec-list" id="d-recs"></ul>
+
+          <div class="subhead">This player's own recorded injury history</div>
+          <ul class="history-list" id="d-history"></ul>
+        </div>
+      </div>
+
+      <div id="d-schedule-section" hidden>
+        <div class="subhead" id="d-schedule-head">Upcoming schedule &mdash; games to consider sitting</div>
+        <div class="schedule-scroll" id="d-schedule"></div>
+        <div class="legend-row" style="margin-top:10px;">
+          <span class="legend-item"><span class="legend-swatch" style="background:var(--critical)"></span>Back-to-back (2nd game)</span>
+          <span class="legend-item"><span class="legend-swatch" style="background:var(--warning)"></span>Proactive rest day</span>
+        </div>
+      </div>
+
+      <p class="disclaimer">The risk score is a Random Forest classifier's predicted probability of a recorded injury next season, driven by current workload/age <strong>and this player's own recorded injury history to date</strong> (count, rate, cumulative days lost). The recommendation beneath it, and the flagged games above, are a simple, transparent rule layered on top of that score &mdash; not a second model &mdash; so a coach or trainer can sanity-check every number in it. Schedule shown for Dec 2, 2026 &ndash; Jan 31, 2027 only, since load-management calls are made close to game time, not projected a full season out. This is a class project, not a clinical or team decision-making tool.</p>
+    </div>
+  </div>
+</section>
+</div>
+
+<div class="tab-panel" id="tab-era">
+<section id="era-section">
+  <div class="section-head"><h2>Is the Modern NBA Injured Differently?</h2><span class="n">13,482 injury records, 1962&ndash;2026</span></div>
+  <hr class="rule">
+  <div class="card">
+    <p style="margin-top:0; font-size:0.92rem; color:var(--ink-soft); max-width:68ch;">Injury type as a share of all recorded injuries, grouped by era. A chi-square test confirms the type mix has shifted significantly across eras &mdash; it is not noise.</p>
+    <svg id="era-chart" class="era-chart" viewBox="0 0 680 300" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Stacked bar chart of injury type share by era"></svg>
+    <div class="legend-row" id="era-legend"></div>
+    <div class="stat-tri" style="margin-top:18px;">
+      <div class="box"><div class="v" id="chi-stat"></div><div class="l">Chi-square statistic</div></div>
+      <div class="box"><div class="v" id="chi-dof"></div><div class="l">Degrees of freedom</div></div>
+      <div class="box"><div class="v" id="chi-p"></div><div class="l">p-value</div></div>
+    </div>
+    <p class="disclaimer">Joint/soft-tissue injuries have stayed the dominant category in every era (~55&ndash;80%). What has changed: concussions, essentially absent before 2010, now register at 2.5%; illness-related absences rose from under 1.5% to 12.9% (load-management-era rest days and reported illness both likely contribute); bone fractures fell from roughly 20% to 5.1%.</p>
+  </div>
+
+  <div class="card">
+    <div class="section-head" style="margin-bottom:8px;"><h2 style="font-size:1.1rem;">Does a Heavier Workload Mean More Injuries?</h2></div>
+    <p style="margin-top:0; font-size:0.92rem; color:var(--ink-soft); max-width:68ch;">A full back-to-back/schedule analysis would need game-by-game schedules for every team across 10 seasons, correctly tracking which team each player was on at each date &mdash; too large a lift to do reliably this late. This is a scoped stand-in: every player-season (not game) is split into thirds by minutes/game, and compared for recorded-injury rate.</p>
+    <div class="bar-chart wide" id="workload-chart"></div>
+    <div class="stat-tri" style="margin-top:18px;">
+      <div class="box"><div class="v" id="wl-chi-stat"></div><div class="l">Chi-square statistic</div></div>
+      <div class="box"><div class="v" id="wl-chi-dof"></div><div class="l">Degrees of freedom</div></div>
+      <div class="box"><div class="v" id="wl-chi-p"></div><div class="l">p-value</div></div>
+    </div>
+    <p class="disclaimer" id="workload-disclaimer"></p>
+  </div>
+</section>
+</div>
+
+<div class="tab-panel" id="tab-league">
+<section id="league-section">
+  <div class="section-head"><h2>League Board</h2><span class="n" id="league-count"></span></div>
+  <hr class="rule">
+  <div class="card">
+    <div class="league-controls">
+      <input id="league-search" type="text" class="search-box small" placeholder="Filter by name&hellip;" autocomplete="off">
+      <div class="league-tier-filter" id="league-tier-filter">
+        <button class="chip tiny active" data-tier="all" type="button">All</button>
+        <button class="chip tiny" data-tier="Low" type="button">Low</button>
+        <button class="chip tiny" data-tier="Moderate" type="button">Moderate</button>
+        <button class="chip tiny" data-tier="High" type="button">High</button>
+      </div>
+      <label class="league-active-only"><input type="checkbox" id="league-active-only" checked> On a roster this season</label>
+    </div>
+    <div class="league-table-wrap">
+      <table class="league-table" id="league-table">
+        <thead>
+          <tr>
+            <th data-sort="name">Player</th>
+            <th data-sort="pos">Pos</th>
+            <th data-sort="age">Age</th>
+            <th data-sort="score" class="sorted desc">Risk %ile</th>
+            <th data-sort="tier">Tier</th>
+            <th data-sort="mpg">Min/G</th>
+            <th data-sort="games">GP</th>
+            <th data-sort="seasons">Seasons</th>
+            <th data-sort="injuries">Injuries</th>
+          </tr>
+        </thead>
+        <tbody id="league-tbody"></tbody>
+      </table>
+    </div>
+  </div>
+</section>
+</div>
+
+<div class="tab-panel" id="tab-method">
+<section id="method-section">
+  <div class="section-head"><h2>Methodology &amp; Validation</h2><span class="n">how this score was built and checked</span></div>
+  <hr class="rule">
+  <div class="grid-2">
+    <div class="card">
+      <div class="subhead">Does a player's own injury history improve the prediction?</div>
+      <p style="margin-top:0; font-size:0.9rem; color:var(--ink-soft);">Tested causally: every feature used to predict a season is known <em>before</em> that season starts, so there's no leakage. Validated two ways against 4,813 player-seasons.</p>
+      <div class="stat-tri">
+        <div class="box"><div class="v" id="m-fwd-without"></div><div class="l">Forward AUC, no history</div></div>
+        <div class="box"><div class="v" id="m-fwd-with"></div><div class="l">Forward AUC, with history</div></div>
+        <div class="box"><div class="v" id="m-gkf-with"></div><div class="l">Player-holdout AUC</div></div>
+      </div>
+      <p style="font-size:0.85rem; color:var(--ink-soft); margin-top:14px; line-height:1.5;">"Forward" trains on 2016&ndash;17 through 2021&ndash;22 and tests on 2022&ndash;23 through 2025&ndash;26 &mdash; predicting the future from the past, the way the tool is actually used. Adding a player's prior injury count, rate and cumulative days lost lifts AUC from 0.773 to 0.811. Also benchmarked against comparable published work: a University of Rochester course project (AUC 0.83) and an ACL biomechanical-risk study (AUC 0.66&ndash;0.80).</p>
+    </div>
+    <div class="card">
+      <div class="subhead">What drives the risk score</div>
+      <div class="importance-chart" id="importance-chart"></div>
+      <p style="font-size:0.85rem; color:var(--ink-soft); margin-top:10px; line-height:1.5;">Prior injury history (count, rate and cumulative days lost, combined) accounts for about half of the model's predictive weight &mdash; on par with current games/minutes load. Every one of these is known before the season it predicts, so there's no leakage of the outcome into the inputs.</p>
+    </div>
+  </div>
+  <div class="grid-2" style="margin-top:16px;">
+    <div class="card">
+      <div class="subhead">Why the score is a percentile, not a raw probability</div>
+      <p style="margin:0; font-size:0.9rem; color:var(--ink-soft); line-height:1.6;">The underlying classifier outputs P(recorded injury next season), and that number runs high for nearly everyone in absolute terms &mdash; even the bottom quarter of players sits around 60%+ &mdash; because the training data's base rate is itself high: a clear majority of player-seasons include <em>some</em> recorded injury, day-to-day stuff included. Shown as a raw probability, that made a genuinely low-risk player's card still read "62% risk," which looked alarming regardless of tier. The score shown here instead is that player's <strong>percentile rank</strong> among all tracked players &mdash; "riskier than X% of the pool," not "X% chance of injury" &mdash; so Low/Moderate/High always line up with roughly the bottom/middle/top third of the 0&ndash;100 scale, by construction.</p>
+    </div>
+    <div class="card">
+      <div class="subhead">How the suggested minutes are set</div>
+      <p style="margin:0; font-size:0.9rem; color:var(--ink-soft); line-height:1.6;">Not a second model &mdash; a simple, disclosed rule on top of the risk tier, applied to the player's <em>recent</em> workload (this season if they've played in it, else last season): High tier trims minutes by a flat 15% and targets roughly 12% of games as proactive rest; Moderate trims 7% and targets roughly 6% of games; Low gets no cap, just standard monitoring. A volatility flag (std. dev. in minutes/game across seasons &gt; 7) adds a ramp-up note regardless of tier.</p>
+    </div>
+  </div>
+  <div class="card" style="margin-top:16px;">
+    <div class="subhead">Data sources</div>
+    <ul style="margin:0; padding-left:18px; font-size:0.9rem; line-height:1.8;">
+      <li>Basketball-Reference: per-game &amp; advanced stats, 2016&ndash;17 through 2026&ndash;27 (partial), 11 seasons</li>
+      <li>Historical NBA injury log (Hugging Face, lrschuman17/InjuryDetection): 8,896 records, 1,858 players, 1962&ndash;2023</li>
+      <li>Spotrac Injured List Tracker: 4,586 additional injury stints, 2023&ndash;24 through 2026&ndash;27 (in progress), added to fill the gap after the Hugging Face log stops updating in April 2023. Spotrac categorizes by body part (e.g. "Hamstring", "Ankle"), so these records were mapped into the same 5-category taxonomy (joint/muscle/bone/illness/concussion) using standard sports-medicine groupings &mdash; a disclosed approximation, not a clinical read of each injury</li>
+      <li>13,482 total injury records, 2,204 players, 1962&ndash;2026 after merging the two injury sources</li>
+      <li>991 players matched across the stats and injury sources by name (accent- and suffix-normalized, e.g. Jokić / Jokic, "DaRon Holmes II" / "DaRon Holmes"), expanded into 4,813 player-seasons to train and validate the season-by-season risk classifier. Of those 991, <strong>496</strong> have played in one of the last two tracked seasons (2025&ndash;26 or 2026&ndash;27) and are shown as searchable profiles; the other 495 &mdash; whose most recent games are from 2024&ndash;25 or earlier &mdash; are treated as no longer active and excluded, since a model of "injury risk next season" isn't meaningful for a player who isn't playing. Height/weight/position for several of the 496 (mostly players who surfaced through the Spotrac merge, including Luka Dončić, Victor Wembanyama, Walker Kessler and Paolo Banchero) came from current Basketball-Reference team rosters rather than the original Hugging Face dataset, since that data stops in 2023.</li>
+      <li>40 of the 496 have <strong>zero</strong> recorded injuries across both sources (e.g. Mikal Bridges, known for his consecutive-games-played streak) and are shown with a correspondingly low risk score rather than excluded &mdash; earlier versions of this tool silently dropped every such player, since the injury-summary table was built by grouping injury records, so a player with none never got a row. Caveat: "zero recorded" means zero in our two sources, not a certified injury-free career &mdash; a source can simply miss an event entirely (one player's 174-day Achilles tear was found misfiled as zero injuries this way, and a separate check found at least one more player whose injury never made it into either source at all), so for a long-tenured player a Low tier is more likely under-coverage than a flawless record.</li>
+    </ul>
+  </div>
+</section>
+</div>
+
+<footer>
+  PreHab &middot; IAI105 final project &middot; built with Claude &amp; Claude Code &middot; All stats sourced from Basketball-Reference and a public historical NBA injury dataset. Risk scores are a classroom model output, not medical or team advice.
+</footer>
+
+</div>
+
+<script>
+(function(){
+  'use strict';
+  var DATA = null;
+
+  fetch('data.json').then(function(r){ return r.json(); }).then(function(d){
+    DATA = d;
+    initValidation(d.validation);
+    initEraChart(d.era_breakdown);
+    initWorkloadChart(d.workload_stretch_league);
+    renderExampleChips();
+    initLeagueBoard();
+  }).catch(function(e){
+    document.getElementById('empty-state').innerHTML = '<p>Could not load player data (data.json). Try reloading.</p>';
+  });
+
+  // ---------- example chips: a fresh random pick each load, one from ----------
+  // each risk tier so the demo never looks like "everyone's the same tier"
+  function renderExampleChips(){
+    // Only players actually on a roster this season (2026-27 game logs on
+    // file) -- the searchable pool also includes players whose last games
+    // were 2025-26 (kept so the model still has a card for them), but those
+    // aren't a good "try this player" example since they're not playing
+    // right now.
+    var rosterNow = DATA.names_index.filter(function(p){ return p.active_now; });
+    var byTier = { Low: [], Moderate: [], High: [] };
+    rosterNow.forEach(function(p){ if (byTier[p.tier]) byTier[p.tier].push(p); });
+    var picks = [];
+    ['Low', 'Moderate', 'High'].forEach(function(tier){
+      var pool = byTier[tier];
+      if (pool.length) picks.push(pool[Math.floor(Math.random() * pool.length)]);
+    });
+    var rest = rosterNow.filter(function(p){ return picks.indexOf(p) === -1; });
+    if (rest.length) picks.push(rest[Math.floor(Math.random() * rest.length)]);
+    picks.sort(function(a, b){ return a.score - b.score; }); // always left-to-right, low risk -> high risk
+    var container = document.getElementById('example-chips');
+    container.innerHTML = '';
+    picks.forEach(function(p){
+      var btn = document.createElement('button');
+      btn.className = 'chip';
+      btn.setAttribute('data-example', p.name);
+      btn.textContent = p.name;
+      container.appendChild(btn);
+    });
+  }
+
+  // ---------- league board ----------
+  var leagueSort = { key: 'score', dir: 'desc' };
+  var leagueTier = 'all';
+
+  function initLeagueBoard(){
+    document.getElementById('league-count').textContent = DATA.names_index.length + ' tracked players';
+
+    document.getElementById('league-search').addEventListener('input', renderLeagueTable);
+    document.getElementById('league-active-only').addEventListener('change', renderLeagueTable);
+
+    document.getElementById('league-tier-filter').addEventListener('click', function(e){
+      var btn = e.target.closest('[data-tier]');
+      if (!btn) return;
+      leagueTier = btn.getAttribute('data-tier');
+      document.querySelectorAll('#league-tier-filter .chip').forEach(function(c){ c.classList.toggle('active', c === btn); });
+      renderLeagueTable();
+    });
+
+    document.querySelectorAll('#league-table thead th[data-sort]').forEach(function(th){
+      th.addEventListener('click', function(){
+        var key = th.getAttribute('data-sort');
+        if (leagueSort.key === key) {
+          leagueSort.dir = leagueSort.dir === 'asc' ? 'desc' : 'asc';
+        } else {
+          leagueSort.key = key;
+          // text-ish columns default ascending, numeric columns default descending (most-interesting first)
+          leagueSort.dir = (key === 'name' || key === 'pos' || key === 'tier') ? 'asc' : 'desc';
+        }
+        document.querySelectorAll('#league-table thead th').forEach(function(h){
+          h.classList.toggle('sorted', h === th);
+          h.classList.toggle('asc', h === th && leagueSort.dir === 'asc');
+        });
+        renderLeagueTable();
+      });
+    });
+
+    renderLeagueTable();
+  }
+
+  var TIER_RANK = { Low: 0, Moderate: 1, High: 2 };
+
+  function renderLeagueTable(){
+    var q = foldAccents(document.getElementById('league-search').value.trim());
+    var activeOnly = document.getElementById('league-active-only').checked;
+    var rows = DATA.names_index.filter(function(p){
+      if (leagueTier !== 'all' && p.tier !== leagueTier) return false;
+      if (activeOnly && !p.active_now) return false;
+      if (q && foldAccents(p.name).indexOf(q) === -1) return false;
+      return true;
+    });
+
+    var key = leagueSort.key, dir = leagueSort.dir === 'asc' ? 1 : -1;
+    rows.sort(function(a, b){
+      var av = key === 'tier' ? TIER_RANK[a.tier] : a[key];
+      var bv = key === 'tier' ? TIER_RANK[b.tier] : b[key];
+      if (av == null && bv == null) return 0;
+      if (av == null) return 1;
+      if (bv == null) return -1;
+      if (typeof av === 'string') return av.localeCompare(bv) * dir;
+      return (av - bv) * dir;
+    });
+
+    var tbody = document.getElementById('league-tbody');
+    tbody.innerHTML = '';
+    if (!rows.length) {
+      tbody.innerHTML = '<tr><td colspan="9" class="league-empty">No players match these filters.</td></tr>';
+      return;
+    }
+    rows.forEach(function(p){
+      var tr = document.createElement('tr');
+      tr.innerHTML =
+        '<td class="name-cell">' + escapeHtml(p.name) + (p.active_now ? '' : ' <span style="opacity:0.55;font-weight:400;">(not on 2026-27 roster)</span>') + '</td>' +
+        '<td>' + escapeHtml(p.pos || '—') + '</td>' +
+        '<td>' + (p.age != null ? p.age : '—') + '</td>' +
+        '<td>' + ordinal(p.score) + '</td>' +
+        '<td><span class="tier-pill tier-' + p.tier + '">' + p.tier + '</span></td>' +
+        '<td>' + p.mpg + '</td>' +
+        '<td>' + p.games + '</td>' +
+        '<td>' + (p.seasons != null ? p.seasons : '—') + '</td>' +
+        '<td>' + p.injuries + '</td>';
+      tr.addEventListener('click', function(){
+        document.querySelectorAll('.tab-btn').forEach(function(b){ b.classList.toggle('active', b.getAttribute('data-tab') === 'player'); });
+        Object.keys(tabPanels).forEach(function(k){ tabPanels[k].classList.toggle('active', k === 'player'); });
+        window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
+        searchBox.value = p.name;
+        selectPlayer(p.name);
+      });
+      tbody.appendChild(tr);
+    });
+  }
+
+  // ---------- tabs ----------
+  var tabPanels = { player: document.getElementById('tab-player'), era: document.getElementById('tab-era'), league: document.getElementById('tab-league'), method: document.getElementById('tab-method') };
+  document.getElementById('tabbar').addEventListener('click', function(e){
+    var btn = e.target.closest('[data-tab]');
+    if (!btn) return;
+    document.querySelectorAll('.tab-btn').forEach(function(b){ b.classList.toggle('active', b === btn); });
+    Object.keys(tabPanels).forEach(function(k){ tabPanels[k].classList.toggle('active', k === btn.getAttribute('data-tab')); });
+    window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
+  });
+
+  // ---------- hero height ----------
+  function setHeaderHeight(){
+    var h = document.querySelector('.topbar').offsetHeight;
+    document.documentElement.style.setProperty('--header-h', h + 'px');
+  }
+  setHeaderHeight();
+  window.addEventListener('resize', setHeaderHeight);
+
+  var TYPE_COLORS = { joint: 'var(--series-1)', muscle: 'var(--series-2)', bone: 'var(--series-3)', illness: 'var(--series-4)', concussion: 'var(--series-5)' };
+  var TYPE_LABELS = { joint: 'Joint', muscle: 'Muscle', bone: 'Bone', illness: 'Illness', concussion: 'Concussion' };
+  var TYPE_ORDER = ['joint','muscle','bone','illness','concussion'];
+
+  // ---------- search ----------
+  var searchBox = document.getElementById('search');
+  var suggestBox = document.getElementById('suggest');
+
+  // Strip accents/diacritics so "jokic" matches "Jokić", "doncic" matches
+  // "Dončić", etc. -- mirrors the Python normalize_name() used server-side.
+  function foldAccents(s){
+    return String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  }
+
+  searchBox.addEventListener('input', function(){
+    var q = foldAccents(searchBox.value.trim());
+    if (!DATA || q.length < 1) { suggestBox.hidden = true; return; }
+    var matches = DATA.names_index.filter(function(p){
+      return foldAccents(p.name).indexOf(q) !== -1;
+    }).slice(0, 8);
+    renderSuggest(matches);
+  });
+  searchBox.addEventListener('keydown', function(e){
+    if (e.key === 'Enter') {
+      var q = foldAccents(searchBox.value.trim());
+      if (!DATA) return;
+      var exact = DATA.names_index.find(function(p){ return foldAccents(p.name) === q; });
+      var first = exact || (DATA.names_index.filter(function(p){ return foldAccents(p.name).indexOf(q) !== -1; })[0]);
+      if (first) selectPlayer(first.name);
+    }
+  });
+  document.addEventListener('click', function(e){
+    if (!suggestBox.contains(e.target) && e.target !== searchBox) suggestBox.hidden = true;
+  });
+  document.getElementById('example-chips').addEventListener('click', function(e){
+    var btn = e.target.closest('[data-example]');
+    if (!btn) return;
+    searchBox.value = btn.getAttribute('data-example');
+    selectPlayer(btn.getAttribute('data-example'));
+  });
+
+  function renderSuggest(matches){
+    suggestBox.innerHTML = '';
+    if (!matches.length) { suggestBox.hidden = true; return; }
+    matches.forEach(function(p){
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.innerHTML = '<span>'+escapeHtml(p.name)+'</span><span class="pos">'+escapeHtml(p.pos||'')+' &middot; '+p.tier+'</span>';
+      b.addEventListener('click', function(){ searchBox.value = p.name; suggestBox.hidden = true; selectPlayer(p.name); });
+      suggestBox.appendChild(b);
+    });
+    suggestBox.hidden = false;
+  }
+
+  function ordinal(n){
+    n = Math.round(n);
+    var rem100 = n % 100;
+    if (rem100 >= 11 && rem100 <= 13) return n + 'th';
+    switch (n % 10) {
+      case 1: return n + 'st';
+      case 2: return n + 'nd';
+      case 3: return n + 'rd';
+      default: return n + 'th';
+    }
+  }
+
+  function escapeHtml(s){
+    return String(s).replace(/[&<>"']/g, function(c){
+      return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c];
+    });
+  }
+
+  function selectPlayer(name){
+    if (!DATA || !DATA.players[name]) return;
+    suggestBox.hidden = true;
+    renderDossier(DATA.players[name]);
+  }
+
+  // ---------- back to main menu ----------
+  function goHome(){
+    document.getElementById('dossier').style.display = 'none';
+    document.getElementById('hero').classList.remove('compact');
+    document.getElementById('empty-state').style.display = '';
+    searchBox.value = '';
+    suggestBox.hidden = true;
+    document.querySelectorAll('.tab-btn').forEach(function(b){ b.classList.toggle('active', b.getAttribute('data-tab') === 'player'); });
+    Object.keys(tabPanels).forEach(function(k){ tabPanels[k].classList.toggle('active', k === 'player'); });
+    window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
+    searchBox.focus();
+  }
+  document.getElementById('brand-home').addEventListener('click', goHome);
+  document.getElementById('back-to-search').addEventListener('click', goHome);
+
+  // ---------- dossier ----------
+  function renderDossier(p){
+    document.getElementById('empty-state').style.display = 'none';
+    document.getElementById('hero').classList.add('compact');
+    var d = document.getElementById('dossier');
+    d.style.display = 'block';
+
+    document.getElementById('d-name').textContent = p.player;
+    document.getElementById('d-meta').textContent = (p.position||'—') + ' · age ' + (p.last_age||'—') + ' · ' + (p.seasons_played||'—') + ' seasons tracked';
+    var tierEl = document.getElementById('d-tier');
+    tierEl.textContent = p.risk_tier + ' Risk';
+    tierEl.className = 'tier-badge tier-' + p.risk_tier;
+
+    document.getElementById('d-score').textContent = ordinal(p.predicted_risk_score);
+    document.getElementById('d-mpg').textContent = p.recent_mpg;
+    document.getElementById('d-games').textContent = p.recent_games;
+    var isCurrent = p.last_active_season === '2026-27';
+    document.getElementById('d-mpg-label').textContent = 'Min / game (' + (isCurrent ? 'this season' : p.last_active_season) + ')';
+    document.getElementById('d-games-label').textContent = 'Games (' + (isCurrent ? 'this season so far' : p.last_active_season) + ')';
+    document.getElementById('d-seasons').textContent = p.seasons_played;
+    document.getElementById('d-priorcount').textContent = p.prior_injury_count != null ? p.prior_injury_count : '—';
+
+    var comps = document.getElementById('d-comps');
+    comps.innerHTML = '';
+    (p.comparable_players||[]).forEach(function(name){
+      var s = document.createElement('span');
+      s.className = 'comp-chip';
+      s.textContent = name;
+      comps.appendChild(s);
+    });
+
+    renderTypeChart(p.injury_type_distribution_pct, p.total_comparison_injury_events);
+
+    var recs = document.getElementById('d-recs');
+    recs.innerHTML = '';
+    if (p.recommendations && p.recommendations.length) {
+      p.recommendations.forEach(function(r){
+        var li = document.createElement('li');
+        li.textContent = r;
+        recs.appendChild(li);
+      });
+    } else {
+      var li = document.createElement('li');
+      li.textContent = 'No specific restriction indicated by this model.';
+      recs.appendChild(li);
+    }
+
+    var hist = document.getElementById('d-history');
+    hist.innerHTML = '';
+    if (p.own_injury_history && p.own_injury_history.length) {
+      p.own_injury_history.slice().reverse().forEach(function(h){
+        var li = document.createElement('li');
+        var tag = h.injury_type ? '<span class="type-tag" style="background:'+(TYPE_COLORS[h.injury_type]||'var(--ink-soft)')+'">'+(TYPE_LABELS[h.injury_type]||h.injury_type)+'</span>' : '';
+        var dur = h.days_injured != null ? ' · ' + Math.round(h.days_injured) + ' days' : '';
+        li.innerHTML = '<div class="when">'+ (h.injured||'') + dur +'</div><div class="what">'+tag+escapeHtml(h.notes||'')+'</div>';
+        hist.appendChild(li);
+      });
+    } else {
+      var li2 = document.createElement('li');
+      li2.innerHTML = '<div class="what">No recorded injuries in the historical log for this player.</div>';
+      hist.appendChild(li2);
+    }
+
+    renderSchedule(p.schedule);
+
+    d.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  var TEAM_NAMES = { ATL:'Hawks', BOS:'Celtics', BRK:'Nets', CHO:'Hornets', CHI:'Bulls', CLE:'Cavaliers', DAL:'Mavericks', DEN:'Nuggets', DET:'Pistons', GSW:'Warriors', HOU:'Rockets', IND:'Pacers', LAC:'Clippers', LAL:'Lakers', MEM:'Grizzlies', MIA:'Heat', MIL:'Bucks', MIN:'Timberwolves', NOP:'Pelicans', NYK:'Knicks', OKC:'Thunder', ORL:'Magic', PHI:'76ers', PHO:'Suns', POR:'Trail Blazers', SAC:'Kings', SAS:'Spurs', TOR:'Raptors', UTA:'Jazz', WAS:'Wizards' };
+
+  function formatGameDate(iso){
+    var d = new Date(iso + 'T12:00:00');
+    return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  }
+
+  function renderSchedule(schedule){
+    var section = document.getElementById('d-schedule-section');
+    var container = document.getElementById('d-schedule');
+    var head = document.getElementById('d-schedule-head');
+    if (!schedule || !schedule.upcoming_games || !schedule.upcoming_games.length) {
+      section.hidden = true;
+      return;
+    }
+    section.hidden = false;
+    var sitByDate = {};
+    (schedule.recommended_sits || []).forEach(function(s){ sitByDate[s.date] = s.reason; });
+
+    var nSits = schedule.recommended_sits ? schedule.recommended_sits.length : 0;
+    head.textContent = 'Upcoming schedule (' + (TEAM_NAMES[schedule.current_team] || schedule.current_team) + ')' +
+      (nSits ? ' — ' + nSits + ' games flagged to consider sitting' : ' — no games flagged to sit');
+
+    container.innerHTML = '';
+    schedule.upcoming_games.forEach(function(g){
+      var reason = sitByDate[g.date];
+      var chip = document.createElement('div');
+      chip.className = 'game-chip' + (reason === 'back-to-back (2nd game)' ? ' sit-b2b' : reason === 'proactive rest day' ? ' sit-rest' : '');
+      var oppLabel = (g.home_away === 'home' ? 'vs ' : '@ ') + (TEAM_NAMES[g.opponent] || g.opponent);
+      chip.innerHTML = '<div class="gc-date">' + formatGameDate(g.date) + '</div>' +
+        '<div class="gc-opp">' + escapeHtml(oppLabel) + '</div>' +
+        (reason ? '<div class="gc-tag">' + (reason === 'back-to-back (2nd game)' ? 'Sit: B2B' : 'Sit: rest') + '</div>' : '');
+      container.appendChild(chip);
+    });
+  }
+
+  function renderTypeChart(pctObj, total){
+    var container = document.getElementById('d-typechart');
+    var legend = document.getElementById('d-typelegend');
+    container.innerHTML = '';
+    legend.innerHTML = '';
+    if (!pctObj || !total) {
+      container.innerHTML = '<p style="font-size:0.85rem;color:var(--ink-soft);">No injury-type data available for this comparison group.</p>';
+      return;
+    }
+    var maxPct = Math.max.apply(null, TYPE_ORDER.map(function(t){ return pctObj[t]||0; }));
+    TYPE_ORDER.forEach(function(t){
+      var pct = pctObj[t] || 0;
+      var row = document.createElement('div');
+      row.className = 'row';
+      row.innerHTML = '<span class="label">'+TYPE_LABELS[t]+'</span>'+
+        '<span class="track"><span class="fill" style="width:'+(maxPct?(pct/maxPct*100):0)+'%; background:'+TYPE_COLORS[t]+'"></span></span>'+
+        '<span class="pct">'+pct.toFixed(1)+'%</span>';
+      container.appendChild(row);
+    });
+    var note = document.createElement('div');
+    note.style.cssText = 'font-size:0.78rem;color:var(--ink-soft);margin-top:6px;';
+    note.textContent = total + ' recorded injury events across this comparison group.';
+    container.appendChild(note);
+  }
+
+  // ---------- era stacked bar chart ----------
+  function initEraChart(eras){
+    var svg = document.getElementById('era-chart');
+    var W = 680, H = 300;
+    var padLeft = 40, padRight = 16, padTop = 14, padBottom = 38;
+    var chartW = W - padLeft - padRight;
+    var chartH = H - padTop - padBottom;
+    var n = eras.length;
+    var barW = Math.min(90, chartW / n * 0.55);
+    var gap = (chartW - barW * n) / (n + 1);
+
+    var parts = [];
+    // gridlines at 0/25/50/75/100
+    [0,25,50,75,100].forEach(function(v){
+      var y = padTop + chartH - (v/100)*chartH;
+      parts.push('<line class="grid-line" x1="'+padLeft+'" y1="'+y+'" x2="'+(W-padRight)+'" y2="'+y+'"/>');
+      parts.push('<text x="'+(padLeft-8)+'" y="'+(y+4)+'" text-anchor="end" font-size="11">'+v+'%</text>');
+    });
+
+    eras.forEach(function(era, i){
+      var x = padLeft + gap * (i+1) + barW * i;
+      var yCursor = padTop + chartH;
+      TYPE_ORDER.forEach(function(t){
+        var pct = era[t] || 0;
+        var segH = (pct/100) * chartH;
+        var y = yCursor - segH;
+        var colorVar = TYPE_COLORS[t].replace('var(','').replace(')','');
+        parts.push('<rect x="'+x+'" y="'+y+'" width="'+barW+'" height="'+Math.max(segH-2,0)+'" fill="'+TYPE_COLORS[t]+'" rx="2"/>');
+        if (pct >= 6) {
+          parts.push('<text class="seg-label" x="'+(x+barW/2)+'" y="'+(y+segH/2+4)+'" text-anchor="middle">'+pct.toFixed(0)+'%</text>');
+        }
+        yCursor = y;
+      });
+      parts.push('<text class="era-label" x="'+(x+barW/2)+'" y="'+(H-14)+'" text-anchor="middle">'+era.era+'</text>');
+    });
+    parts.push('<line class="axis-line" x1="'+padLeft+'" y1="'+(padTop+chartH)+'" x2="'+(W-padRight)+'" y2="'+(padTop+chartH)+'"/>');
+
+    svg.innerHTML = parts.join('');
+
+    var legend = document.getElementById('era-legend');
+    legend.innerHTML = '';
+    TYPE_ORDER.forEach(function(t){
+      var item = document.createElement('span');
+      item.className = 'legend-item';
+      item.innerHTML = '<span class="legend-swatch" style="background:'+TYPE_COLORS[t]+'"></span>'+TYPE_LABELS[t];
+      legend.appendChild(item);
+    });
+  }
+
+  // ---------- heavy-workload-stretch chart ----------
+  function initWorkloadChart(w){
+    if (!w) return;
+    var container = document.getElementById('workload-chart');
+    container.innerHTML = '';
+    var order = [['light','Lighter third', 'var(--series-3)'], ['moderate','Middle third', 'var(--series-4)'], ['heavy','Heavier third', 'var(--series-2)']];
+    var maxPct = Math.max(w.light.injury_rate, w.moderate.injury_rate, w.heavy.injury_rate);
+    order.forEach(function(trio){
+      var key = trio[0], label = trio[1], color = trio[2];
+      var rate = w[key].injury_rate;
+      var row = document.createElement('div');
+      row.className = 'row';
+      row.innerHTML = '<span class="label">'+label+' ('+w[key].n_seasons+' seasons)</span>'+
+        '<span class="track"><span class="fill" style="width:'+(rate/maxPct*100)+'%; background:'+color+'"></span></span>'+
+        '<span class="pct">'+rate.toFixed(1)+'%</span>';
+      container.appendChild(row);
+    });
+    document.getElementById('wl-chi-stat').textContent = w.chi_square_test.chi2;
+    document.getElementById('wl-chi-dof').textContent = w.chi_square_test.dof;
+    document.getElementById('wl-chi-p').textContent = w.chi_square_test.p_value < 0.001 ? w.chi_square_test.p_value.toExponential(2) : w.chi_square_test.p_value.toFixed(4);
+    var totalSeasons = w.light.n_seasons + w.moderate.n_seasons + w.heavy.n_seasons;
+    document.getElementById('workload-disclaimer').textContent = 'Split at ' + w.mpg_cutoffs[0] + ' and ' + w.mpg_cutoffs[1] + ' minutes/game, across ' + totalSeasons + ' player-seasons. The trend is monotonic and statistically significant — heavier-minutes seasons do carry a higher recorded-injury rate — but this is a correlation at the season level, not evidence that any specific back-to-back or stretch of games caused a specific injury.';
+  }
+
+  // ---------- validation panel ----------
+  function initValidation(v){
+    document.getElementById('m-fwd-without').textContent = v.forward_auc_without_history;
+    document.getElementById('m-fwd-with').textContent = v.forward_auc_with_history;
+    document.getElementById('m-gkf-with').textContent = v.group_kfold_auc_with_history;
+    document.getElementById('chi-stat').textContent = v.era_chi_square_test.chi2;
+    document.getElementById('chi-dof').textContent = v.era_chi_square_test.dof;
+    document.getElementById('chi-p').textContent = v.era_chi_square_test.p_value < 0.001 ? v.era_chi_square_test.p_value.toExponential(2) : v.era_chi_square_test.p_value.toFixed(4);
+
+    var names = { mpg: 'Minutes / game', games: 'Games / season', age: 'Age', usg_pct: 'Usage %', ft_rate: 'Free-throw rate', prior_injury_count: 'Prior injury count', prior_injury_rate: 'Prior injury rate', prior_days_injured: 'Prior days lost to injury' };
+    var entries = Object.keys(v.feature_importances).map(function(k){ return [k, v.feature_importances[k]]; });
+    entries.sort(function(a,b){ return b[1]-a[1]; });
+    var maxV = entries[0][1];
+    var container = document.getElementById('importance-chart');
+    container.innerHTML = '';
+    entries.forEach(function(e){
+      var row = document.createElement('div');
+      row.className = 'row';
+      row.innerHTML = '<span class="label">'+(names[e[0]]||e[0])+'</span>'+
+        '<span class="track"><span class="fill" style="width:'+(e[1]/maxV*100)+'%"></span></span>'+
+        '<span class="pct">'+(e[1]*100).toFixed(1)+'%</span>';
+      container.appendChild(row);
+    });
+  }
+})();
+</script>
